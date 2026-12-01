@@ -196,8 +196,8 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weig
         <button class="btn red" id="aiGo" style="width:100%">AI nghe & khớp lời tự động</button>
         <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><label for="aiModel" class="note" style="flex:none">Mô hình</label>
           <select class="txt" id="aiModel" style="margin:0">
-            <option value="onnx-community/whisper-base_timestamped">Nhanh (tải ~150 MB lần đầu)</option>
-            <option value="onnx-community/whisper-small_timestamped">Chính xác hơn (tải ~400 MB lần đầu)</option>
+            <option value="onnx-community/whisper-small_timestamped">Chính xác (khuyên dùng, tải ~400 MB lần đầu)</option>
+            <option value="onnx-community/whisper-base_timestamped">Nhanh (nghe kém hơn, tải ~150 MB)</option>
           </select></div>
         <button class="btn" id="aiRep" hidden style="width:100%;margin-top:8px">Sao chép báo cáo "AI đã nghe được gì"</button>
         <div id="aiBox" hidden style="margin-top:10px"><p class="note" id="aiTxt" style="margin:0 0 6px"></p><div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden"><div id="aiBar" style="height:100%;width:2%;background:var(--acc)"></div></div></div>
@@ -1166,8 +1166,7 @@ function alignLyrics(L,A){
       const lo=idx.slice(Math.max(0,q-6),q).filter(k=>match[k]>=0).slice(-4),hi=idx.slice(q+1,q+7).filter(k=>match[k]>=0).slice(0,4);if(lo.length<2||hi.length<2)continue;
       const tl=lo.map(k=>A[match[k]].s).sort((a,b)=>a-b)[lo.length>>1],il=lo[lo.length>>1];
       const th=hi.map(k=>A[match[k]].s).sort((a,b)=>a-b)[hi.length>>1],ih=hi[hi.length>>1];
-      if(th<=tl)continue;const pred=tl+(th-tl)*(i-il)/Math.max(1,ih-il);
-      if(Math.abs(t-pred)>2.5+.25*Math.min(i-il,ih-i))match[i]=-1;
+      if(t<tl-2.5||t>th+2.5)match[i]=-1;
     }
     let last=-1e9;for(let i=0;i<match.length;i++){if(match[i]<0)continue;const t=A[match[i]].s;if(t<last-.05)match[i]=-1;else last=t}
   }
