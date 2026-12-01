@@ -85,7 +85,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
 .sec h3{font-size:14px;margin:14px 0 8px;font-weight:600;color:var(--mut)}
 details{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:600;font-size:14px}
-.lrow{display:grid;grid-template-columns:92px minmax(0,1fr) 40px;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lrow{display:grid;grid-template-columns:92px minmax(0,1fr) 40px 40px;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
 .lrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tin{font:15px/1 inherit;font-family:inherit;font-variant-numeric:tabular-nums;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#0f0d17;color:var(--ink)}
 .mini{width:40px;height:36px;border-radius:8px;border:1px solid var(--line);background:#1e1a2b;color:var(--ink);cursor:pointer}
@@ -212,7 +212,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weig
       <div class="row"><label for="lyFs">Cỡ chữ</label><input type="range" id="lyFs" data-k="lyFs" min="36" max="120" step="1"><output></output></div>
       <div class="row"><label for="lyOff">Lệch giờ (giây)</label><input type="range" id="lyOff" data-k="lyOff" min="-2" max="2" step=".05"><output></output></div>
       <label class="chk"><input type="checkbox" id="lyNext" data-k="lyNext">Hiện trước câu kế tiếp</label>
-      <details><summary>Mốc thời gian từng câu</summary><p class="note">Sửa giờ bắt đầu (phút:giây), bấm ▶ để nghe thử từ câu đó.</p><div id="lyList"></div></details>
+      <details><summary>Mốc thời gian từng câu</summary><p class="note">Cách chỉnh nhanh nhất: bấm phát nhạc, nghe tới đâu ca sĩ vừa bắt đầu một câu bị lệch thì bấm ⏱ của câu đó. Câu đó và mọi câu sau sẽ dời đúng theo. Bấm ▶ để nghe lại từ câu đó.</p><div id="lyList"></div></details>
       <details><summary>Muốn AI nghe lời tự động?</summary>
         <p class="note" style="margin:6px 0 10px">Gửi file nhạc cho Gemini (gemini.google.com hoặc AI Studio) kèm câu lệnh dưới đây. Kết quả LRC trả về, anh dán thẳng vào ô lời phía trên là có đủ lời và mốc giờ.</p>
         <button class="btn" id="copyPrompt">Sao chép câu lệnh cho Gemini</button>
@@ -700,7 +700,7 @@ function rebuildCues(keepList){
   });
   const n=L.length,ok=cues.filter(c=>c.s!=null).length;
   $('lyInfo').textContent=n?`${n} câu · ${ok} câu đã có mốc giờ`+(ok<n?' — bấm "AI nghe & khớp lời tự động" để canh giờ.':''):'Chưa có lời.';
-  if(!keepList)$('lyList').innerHTML=L.map((l,i)=>`<div class="lrow"><input class="tin" data-i="${i}" value="${cues[i].s!=null?fmt2(cues[i].s):''}" placeholder="--:--" aria-label="Giờ bắt đầu câu ${i+1}"><span>${esc(l)}</span><button class="mini" data-go="${i}" aria-label="Nghe từ câu ${i+1}">▶</button></div>`).join('');
+  if(!keepList)$('lyList').innerHTML=L.map((l,i)=>`<div class="lrow"><input class="tin" data-i="${i}" value="${cues[i].s!=null?fmt2(cues[i].s):''}" placeholder="--:--" aria-label="Giờ bắt đầu câu ${i+1}"><span>${esc(l)}</span><button class="mini" data-go="${i}" aria-label="Nghe từ câu ${i+1}">▶</button><button class="mini" data-now="${i}" title="Đặt câu này bắt đầu tại thời điểm đang phát, các câu sau dời theo" aria-label="Đặt câu ${i+1} bắt đầu ngay bây giờ">⏱</button></div>`).join('');
   else document.querySelectorAll('.tin').forEach(inp=>{if(inp!==document.activeElement){const c=cues[+inp.dataset.i];inp.value=c&&c.s!=null?fmt2(c.s):''}});
 }
 function parseTimed(v){
@@ -964,6 +964,14 @@ $('lyList').addEventListener('change',e=>{
   if(v==null)T[i]=[null,null];else{T[i]=[v,T[i][1]!=null&&T[i][1]>v?T[i][1]:null];if(i>0&&T[i-1]&&T[i-1][1]!=null&&T[i-1][1]>v)T[i-1][1]=v-.05}
   rebuildCues(true);persist();
 });
+$('lyList').addEventListener('click',e=>{const nb=e.target.closest('[data-now]');if(nb){shiftFrom(+nb.dataset.now,pos()+S.lyOff*0-0.15);return}});
+function shiftFrom(i,t){
+  const T=S.lyTimes||[];if(!T[i]||T[i][0]==null){status('Câu này chưa có giờ, anh chạy AI khớp lời trước.');return}
+  const d=t-S.lyOff-T[i][0];
+  for(let k=i;k<T.length;k++){if(T[k]&&T[k][0]!=null){T[k][0]+=d;if(T[k][1]!=null)T[k][1]+=d}if(S.lyWT&&S.lyWT[k])S.lyWT[k]=S.lyWT[k].map(x=>x+d)}
+  if(i>0&&T[i-1]&&T[i-1][1]!=null&&T[i-1][1]>T[i][0]-.05)T[i-1][1]=Math.max(T[i-1][0]+.3,T[i][0]-.05);
+  rebuildCues(true);persist();status(`Đã dời câu ${i+1} và các câu sau ${d>=0?'+':''}${d.toFixed(2)} giây.`);
+}
 $('lyList').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const c=cues[+b.dataset.go];if(!c||c.s==null){status('Câu này chưa có giờ.');return}seekTo(Math.max(0,c.s-1.5));if(!playing())play().catch(()=>{})});
 document.addEventListener('keydown',e=>{
   if(!tap)return;if(e.target.matches('textarea,select')||(e.target.matches('input')&&e.target.type!=='range'&&e.target.type!=='checkbox'))return;
@@ -1093,12 +1101,25 @@ function alignLyrics(L,A){
   const n=L.length,m=A.length,W=m+1,S=new Float32Array((n+1)*W),B=new Uint8Array((n+1)*W),G=-.35;
   for(let i=1;i<=n;i++){S[i*W]=i*G;B[i*W]=1}for(let j=1;j<=m;j++){S[j]=j*G;B[j]=2}
   for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
-    const ms=mScore(L[i-1],A[j-1]);
+    let ms=mScore(L[i-1],A[j-1]);if(ms>0){const dv=Math.abs(j/m-i/n);if(dv>.12)ms-=(dv-.12)*14}
     let best=S[(i-1)*W+j-1]+ms,bk=0;const up=S[(i-1)*W+j]+G,lf=S[i*W+j-1]+G;
     if(up>best){best=up;bk=1}if(lf>best){best=lf;bk=2}S[i*W+j]=best;B[i*W+j]=bk;
   }
   const match=new Array(n).fill(-1);let i=n,j=m;
   while(i>0||j>0){const b=B[i*W+j];if(i>0&&j>0&&b===0){if(mScore(L[i-1],A[j-1])>0)match[i-1]=j-1;i--;j--}else if(i>0&&(b===1||j===0))i--;else j--}
+  /* bỏ mốc nhảy cóc: so với nội suy từ các mốc lân cận */
+  for(let pass=0;pass<3;pass++){
+    const idx=[];match.forEach((j,i)=>{if(j>=0)idx.push(i)});
+    for(let q=0;q<idx.length;q++){
+      const i=idx[q];if(match[i]<0)continue;const t=A[match[i]].s;
+      const lo=idx.slice(Math.max(0,q-6),q).filter(k=>match[k]>=0).slice(-4),hi=idx.slice(q+1,q+7).filter(k=>match[k]>=0).slice(0,4);if(lo.length<2||hi.length<2)continue;
+      const tl=lo.map(k=>A[match[k]].s).sort((a,b)=>a-b)[lo.length>>1],il=lo[lo.length>>1];
+      const th=hi.map(k=>A[match[k]].s).sort((a,b)=>a-b)[hi.length>>1],ih=hi[hi.length>>1];
+      if(th<=tl)continue;const pred=tl+(th-tl)*(i-il)/Math.max(1,ih-il);
+      if(Math.abs(t-pred)>2.5+.25*Math.min(i-il,ih-i))match[i]=-1;
+    }
+    let last=-1e9;for(let i=0;i<match.length;i++){if(match[i]<0)continue;const t=A[match[i]].s;if(t<last-.05)match[i]=-1;else last=t}
+  }
   return match;
 }
 function placeWords(L,A,match){
@@ -1180,7 +1201,7 @@ async function aiSync(){
       if(!ws.length){times.push([null,null]);wts.push(null);return}
       times.push([ws[0].s,ws[ws.length-1].e+.3]);wts.push(ws.map(x=>x.s))});
     for(let k=0;k<times.length-1;k++){if(times[k][1]!=null&&times[k+1][0]!=null&&times[k][1]>times[k+1][0]-.05)times[k][1]=Math.max(times[k][0]+.3,times[k+1][0]-.05)}
-    S.lyTimes=times;S.lyWT=wts;S.lyOn=true;$('lyOn').checked=true;rebuildCues();persist();aiUI(false);
+    S.lyTimes=times;S.lyWT=wts;S.lyOn=true;$('lyOn').checked=true;rebuildCues();persist();aiUI(false);try{$('lyList').closest('details').open=true}catch(_){}
     status(`Xong: AI khớp chắc chắn ${res.hit}/${L.length} chữ (${Math.round(res.hit/L.length*100)}%), các chữ còn lại được nội suy theo nhịp. Bấm phát để kiểm tra, câu nào lệch thì sửa ở "Mốc thời gian từng câu".`);
   }catch(err){
     aiUI(false);const msg=String(err&&err.message||err);
