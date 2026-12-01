@@ -705,7 +705,7 @@ function rebuildCues(keepList){
     const tm=T[i];if(!tm||tm[0]==null)return {text,s:null};
     const s=tm[0],ns=T[i+1]&&T[i+1][0]!=null?T[i+1][0]:null;let e=tm[1];
     if(e==null||e<=s)e=Math.min(ns!=null?ns-.05:s+5,s+8);
-    if(ns!=null&&e>ns)e=ns-.05;
+    if(ns!=null&&(e>ns-.05||ns-e<2.5))e=Math.max(s+.3,ns-.05);
     const ws=text.split(/\s+/),WT=S.lyWT&&S.lyWT[i];
     if(WT&&WT.length===ws.length&&WT.every(x=>typeof x==='number')){return {text,s,e,words:ws.map((w,j)=>{const a=WT[j],b=j+1<ws.length?WT[j+1]:Math.max(a+.25,e-.05);return {w,s:a,e:Math.max(a+.08,Math.min(b,a+1.6))}})}}
     const wt=ws.map(w=>1+.08*w.length),sum=wt.reduce((a,b)=>a+b,0),span=(e-s)*.9;let acc=s;
@@ -726,8 +726,10 @@ function parseTimed(v){
       if(wm.length){wt=[];for(const m of wm){const t0=+m[1]*60+parseFloat(m[2]);const n=m[3].trim().split(/\s+/).filter(Boolean).length;for(let q=0;q<n;q++)wt.push(t0+q*.15)}if(wt.length!==text.split(/\s+/).filter(Boolean).length)wt=null}
       for(const m of tags)raw.push({s:+m[1]*60+parseFloat(m[2].replace(':','.')),text,wt});
     }
-    raw.sort((a,b)=>a.s-b.s);const res=[];
-    for(const r of raw){if(r.text)res.push({text:r.text,s:r.s,e:null,wt:r.wt||null});else if(res.length&&res[res.length-1].e==null)res[res.length-1].e=r.s}
+    /* mốc trống = kết thúc của câu NGAY TRƯỚC nó trong file (không sắp xếp trước khi gán) */
+    const res=[];let lastTxt=null;
+    for(const r of raw){if(r.text){const o={text:r.text,s:r.s,e:null,wt:r.wt||null};res.push(o);lastTxt=o}else if(lastTxt&&lastTxt.e==null&&r.s>lastTxt.s){lastTxt.e=r.s}}
+    res.sort((a,b)=>a.s-b.s);
     return res.length?res:null;
   }
   if(/-->/.test(v)){
