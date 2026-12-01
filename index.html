@@ -678,7 +678,8 @@ function drawList(t){
 const LYS=[['scroll','Cuộn kiểu app nhạc'],['karaoke','Karaoke tô màu'],['fadeup','Hiện từng chữ'],['type','Đánh máy'],['pop','Nảy chữ'],['blur','Mờ hiện dần'],['neon','Neon chập chờn'],['wave','Lượn sóng'],['cine','Điện ảnh'],['letters','Từng chữ cái']];
 const LYO=[['fade','Mờ dần'],['scatter','Tung tóe'],['dissolve','Tan biến'],['up','Bay lên']];
 const FONTW={'Be Vietnam Pro':800,'Montserrat':800,'Playfair Display':800,'Lexend':700,'Dancing Script':700,'Pacifico':400};
-let cues=[],tap=null;
+let cues=[],tap=null,lySrc='demo';
+const isDemoLy=()=>(S.lyText||'').trim()===DEF.lyText.trim();
 const clamp=v=>v<0?0:v>1?1:v;
 const esc=x=>String(x).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const fmt2=s=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
@@ -944,7 +945,7 @@ function drawLyrics(now){
   X.restore();
 }
 $('lyText').value=S.lyText;
-$('lyText').addEventListener('input',()=>applyText($('lyText').value));
+$('lyText').addEventListener('input',()=>{lySrc='user';applyText($('lyText').value)});
 $('lyFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const txt=await f.text();$('lyText').value=txt;applyText(txt);if(!parseTimed(txt))status('File không có mốc giờ, đã nạp lời. Bấm Tự canh hoặc Bấm nhịp để canh giờ.')};
 $('lyAuto').onclick=()=>autoAlign();
 $('lyTap').onclick=()=>startTap();
@@ -1085,17 +1086,19 @@ async function to16k(buf){
 const nrm=w=>String(w).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]/g,'');
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
 const simW=(a,b)=>!a||!b?0:a===b?1:1-lev(a,b)/Math.max(a.length,b.length);
+const rawW=w=>String(w).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu,'');
+function mScore(l,a){if(!l.n||!a.n)return -1;if(l.r&&l.r===a.r)return 2;if(l.n===a.n)return l.n.length>=2?1.2:.4;if(l.n.length>=4&&a.n.length>=4&&simW(l.n,a.n)>=.8)return .6;return -1}
 /* căn chỉnh lời (L) với chữ AI nghe được (A) bằng quy hoạch động */
 function alignLyrics(L,A){
   const n=L.length,m=A.length,W=m+1,S=new Float32Array((n+1)*W),B=new Uint8Array((n+1)*W),G=-.35;
   for(let i=1;i<=n;i++){S[i*W]=i*G;B[i*W]=1}for(let j=1;j<=m;j++){S[j]=j*G;B[j]=2}
   for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
-    const sm=simW(L[i-1].n,A[j-1].n),ms=sm>=.99?2:sm>=.66?1.2*sm:sm>=.5?.2:-.8;
+    const ms=mScore(L[i-1],A[j-1]);
     let best=S[(i-1)*W+j-1]+ms,bk=0;const up=S[(i-1)*W+j]+G,lf=S[i*W+j-1]+G;
     if(up>best){best=up;bk=1}if(lf>best){best=lf;bk=2}S[i*W+j]=best;B[i*W+j]=bk;
   }
   const match=new Array(n).fill(-1);let i=n,j=m;
-  while(i>0||j>0){const b=B[i*W+j];if(i>0&&j>0&&b===0){if(simW(L[i-1].n,A[j-1].n)>=.5)match[i-1]=j-1;i--;j--}else if(i>0&&(b===1||j===0))i--;else j--}
+  while(i>0||j>0){const b=B[i*W+j];if(i>0&&j>0&&b===0){if(mScore(L[i-1],A[j-1])>0)match[i-1]=j-1;i--;j--}else if(i>0&&(b===1||j===0))i--;else j--}
   return match;
 }
 function placeWords(L,A,match){
@@ -1150,12 +1153,12 @@ async function aiSync(){
         const r=await aiCall({type:'run',id:w,audio:seg},[seg.buffer]);
         const lo=w===0?-1:t0+1,hi=w===nW-1?1e9:t0+27;
         for(const c of r.chunks){const ts=c.timestamp||[];if(ts[0]==null)continue;const s=ts[0]+t0,e=(ts[1]!=null?ts[1]:ts[0]+.3)+t0;if(s<lo||s>=hi)continue;
-          for(const part of String(c.text).trim().split(/\s+/).filter(Boolean))words.push({w:part,n:nrm(part),s:s+tOff[k],e:e+tOff[k]})}
+          for(const part of String(c.text).trim().split(/\s+/).filter(Boolean))words.push({w:part,n:nrm(part),r:rawW(part),s:s+tOff[k],e:e+tOff[k]})}
       }
     }
     const A=words.filter(x=>x.n);
     if(!A.length)throw new Error('AI không nghe ra lời nào (bài không lời hoặc giọng quá chìm).');
-    const lines=lyLines();
+    const lines=isDemoLy()?[]:lyLines();
     if(!lines.length){
       const out=[];let cur=null;
       for(const a of A){if(!cur||a.s-cur.last>.7||cur.w.length>=9){cur={w:[],t:[],s:a.s,last:a.e};out.push(cur)}cur.w.push(a.w);cur.t.push(a.s);cur.last=a.e}
@@ -1164,8 +1167,13 @@ async function aiSync(){
       aiUI(false);status(`AI đã chép lời và canh giờ ${out.length} câu. Lời do AI nghe có thể sai chữ, anh sửa chữ trực tiếp trong ô lời (giữ nguyên số câu thì mốc giờ vẫn giữ).`);
       return;
     }
-    const L=[];lines.forEach((l,ln)=>l.split(/\s+/).filter(Boolean).forEach(w=>L.push({w,n:nrm(w)||'_',ln})));
-    const res=placeWords(L,A,alignLyrics(L,A));
+    const L=[];lines.forEach((l,ln)=>l.split(/\s+/).filter(Boolean).forEach(w=>L.push({w,n:nrm(w)||'_',r:rawW(w),ln})));
+    const mt=alignLyrics(L,A);
+    {let good=0,tot=0;const byLine={};mt.forEach((j,i)=>{if(j>=0)(byLine[L[i].ln]=byLine[L[i].ln]||[]).push(A[j].s)});
+     for(const k in byLine){const t=byLine[k];if(t.length<2)continue;tot++;const span=t[t.length-1]-t[0],nw=L.filter(x=>x.ln==k).length;if(span>=0&&span<nw*1.4+3)good++}
+     const hitR=mt.filter(j=>j>=0).length/L.length;
+     if(hitR<.2||(tot>=3&&good/tot<.5))throw new Error(`Lời trong ô có vẻ không phải lời của bài đang mở (AI chỉ nghe trùng ${Math.round(hitR*100)}% số chữ, lại rải rác). Anh kiểm tra lại lời, hoặc xóa trống ô lời để AI tự chép lời của bài này.`)}
+    const res=placeWords(L,A,mt);
     if(!res)throw new Error('AI nghe được quá ít chữ trùng với lời anh dán. Kiểm tra lời có đúng bài này không, hoặc thử mô hình Chính xác.');
     const times=[],wts=[];let p=0;
     lines.forEach((l,ln)=>{const ws=[];while(p<L.length&&L[p].ln===ln){ws.push(res.t[p]);p++}
@@ -1257,12 +1265,14 @@ async function addFiles(list,replace){
   tracks=replace?add:tracks.concat(add);recalc();
   if(replace){fileOff=0;demo.offset=0;if(S.lyTimes&&S.lyTimes.length){S.lyTimes=[];S.lyWT=[];rebuildCues()}}
   let gotLy=false;
-  {const ly=tracks.map(t=>t.lyr||'').filter(Boolean);if(ly.length){S.lyText=ly.join('\n');S.lyTimes=[];S.lyWT=[];$('lyText').value=S.lyText;S.lyOn=true;$('lyOn').checked=true;rebuildCues();persist();gotLy=true}}
+  {const ly=tracks.map(t=>t.lyr||'').filter(Boolean);
+   if(ly.length){S.lyText=ly.join('\n');S.lyTimes=[];S.lyWT=[];$('lyText').value=S.lyText;S.lyOn=true;$('lyOn').checked=true;rebuildCues();persist();gotLy=true;lySrc='file'}
+   else if(replace&&(isDemoLy()||lySrc!=='user')){S.lyText='';S.lyTimes=[];S.lyWT=[];$('lyText').value='';rebuildCues();persist();lySrc='file'}}
   mode='file';
   if(tracks.length===1){S.title=tracks[0].name;$('title').value=S.title;persist()}
   if(tracks.length>1&&!S.showList){S.showList=true;$('showList').checked=true;persist()}
   afterTracks();
-  status(`Đã nạp ${add.length} bài, tổng ${fmt(total)}.`+(bad.length?` Bỏ qua ${bad.length} file không đọc được.`:'')+(gotLy?' Đã tự đọc lời có sẵn trong file nhạc. Bấm "AI nghe & khớp lời tự động" để khớp giờ.':' Dán lời vào mục Lời bài hát rồi bấm "AI nghe & khớp lời tự động".'));
+  status(`Đã nạp ${add.length} bài, tổng ${fmt(total)}.`+(bad.length?` Bỏ qua ${bad.length} file không đọc được.`:'')+(gotLy?' Đã tự đọc lời có sẵn trong file nhạc. Bấm "AI nghe & khớp lời tự động" để khớp giờ.':' File này không kèm lời: dán lời vào ô Lời bài hát rồi bấm "AI nghe & khớp lời tự động", hoặc để trống ô lời để AI tự chép lời.'));
 }
 function afterTracks(){
   recalc();
