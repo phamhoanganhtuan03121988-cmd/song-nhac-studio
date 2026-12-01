@@ -199,6 +199,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weig
             <option value="onnx-community/whisper-base_timestamped">Nhanh (tải ~150 MB lần đầu)</option>
             <option value="onnx-community/whisper-small_timestamped">Chính xác hơn (tải ~400 MB lần đầu)</option>
           </select></div>
+        <button class="btn" id="aiRep" hidden style="width:100%;margin-top:8px">Sao chép báo cáo "AI đã nghe được gì"</button>
         <div id="aiBox" hidden style="margin-top:10px"><p class="note" id="aiTxt" style="margin:0 0 6px"></p><div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden"><div id="aiBar" style="height:100%;width:2%;background:var(--acc)"></div></div></div>
         <p class="note" style="margin:8px 0 0">Dán lời vào ô trên rồi bấm: AI chạy ngay trên máy anh, tự nghe giọng hát và khớp từng chữ. Để trống ô lời thì AI tự chép lời. Không cần tài khoản, không giới hạn lượt; chỉ cần mạng ở lần đầu để tải mô hình.</p>
       </div>
@@ -1124,7 +1125,7 @@ self.onmessage=async e=>{const m=e.data;
     }
   }catch(err){self.postMessage({type:'error',msg:String(err&&err.message||err)})}
 };`;
-let aiW=null,aiModel='',aiBusy=false;
+let aiW=null,aiModel='',aiBusy=false,aiLast='';
 function aiCall(msg,transfer,onProg){
   return new Promise((ok,no)=>{
     const h=e=>{const d=e.data;
@@ -1227,7 +1228,7 @@ async function aiSync(){
           for(const part of String(c.text).trim().split(/\s+/).filter(Boolean))words.push({w:part,n:nrm(part),r:rawW(part),s:s+tOff[k],e:e+tOff[k]})}
       }
     }
-    const A=words.filter(x=>x.n);
+    const A=words.filter(x=>x.n);aiLast=A.map(a=>fmt2(a.s)+' '+a.w).join('\n');$('aiRep').hidden=false;
     if(!A.length)throw new Error('AI không nghe ra lời nào (bài không lời hoặc giọng quá chìm).');
     const lines=isDemoLy()?[]:lyLines();
     if(!lines.length){
@@ -1259,6 +1260,7 @@ async function aiSync(){
   }finally{aiBusy=false;$('aiGo').disabled=false}
 }
 $('aiGo').onclick=()=>aiSync();
+$('aiRep').onclick=()=>{if(aiLast)copyText(aiLast,'Đã sao chép danh sách chữ AI nghe được kèm mốc giờ. Anh dán gửi Claude để kiểm tra.')};
 
 /* ---------- vòng lặp ---------- */
 let rec=null,recChunks=[],recStart=0,recLimit=0;
